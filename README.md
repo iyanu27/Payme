@@ -152,7 +152,7 @@ Payme/
 │   ├── modules/                 # network · eks · database · messaging · workload-identity · office-hours
 │   ├── global/                  # shared services: ECR + GitHub OIDC CI role
 │   └── envs/{dev,prod}/         # one stack per environment/account
-├── .github/workflows/           # ci.yml · promote.yml
+├── .github/workflows/           # ci.yml · promote.yml · terraform.yml
 ├── docker-compose.yml           # run everything locally (Postgres + SQS emulator)
 └── docs/                        # architecture diagram, infrastructure notes
 ```
@@ -241,26 +241,45 @@ dynamodb_table = "payme-tf-locks"   # state locking (Terraform 1.9; on ≥1.11 u
 
 Each stack's `backend.tf` already sets its own state key (`payme/global/…`, `payme/dev/…`, `payme/prod/…`).
 
-### 2. Shared services: ECR + CI role
+### 2. Bootstrap the shared stack once, by hand
+
+This is the only `terraform apply` you run yourself. It creates ECR, the CI role, and the two
+roles the Terraform pipeline uses. From then on the pipeline manages everything, including itself.
 
 ```bash
 cd terraform/global
-cp terraform.tfvars.example terraform.tfvars          # edit values
+cp terraform.tfvars.example terraform.tfvars          # set terraform_state_bucket = "payme-tfstate-<account-id>"
 terraform init -backend-config=backend.hcl
 terraform apply
-terraform output                                      # ECR URLs, CI role ARN
+terraform output                                      # role ARNs and ECR URLs for the next step
 ```
 
-### 3. The dev environment
+### 3. Connect the Terraform pipeline and let it build dev
+
+In GitHub → **Settings → Secrets and variables → Actions → Variables**, add:
+
+| Variable | Value |
+|---|---|
+| `AWS_REGION` | `us-east-1` |
+| `TF_STATE_BUCKET` | your state bucket |
+| `TF_LOCK_TABLE` | `payme-tf-locks` |
+| `AWS_TF_PLAN_ROLE_ARN` | `global` → `terraform_plan_role_arn` |
+| `AWS_TF_APPLY_ROLE_ARN` | `global` → `terraform_apply_role_arn` |
+| `DEV_EKS_API_CIDRS` | `["<your-ip>/32"]` (who may reach the dev EKS API) |
+| `PROD_EKS_API_CIDRS` | `["<your-ip>/32"]` |
+
+In **Settings → Environments**, create `global`, `dev` and `prod`. For `prod` (and ideally `global`),
+add **Required reviewers** and limit deployments to the `main` branch.
+
+Then **Actions → Terraform → Run workflow** with stack `dev` and action `apply` (about 20 minutes),
+or merge any change under `terraform/`. When it finishes, connect kubectl:
 
 ```bash
-cd ../envs/dev
-cp terraform.tfvars.example terraform.tfvars          # your IP for the EKS API (cluster_endpoint_public_access_cidrs)
-terraform init -backend-config=backend.hcl
-terraform apply                                       # ~20 min
-$(terraform output -raw kubeconfig_command)
+aws eks update-kubeconfig --name payme-dev --region us-east-1
 kubectl get nodes
 ```
+
+To read outputs on your laptop (read-only), run `terraform init -backend-config=backend.hcl` and then `terraform output` in `terraform/envs/dev`.
 
 ### 4. Cluster add-ons
 
@@ -322,7 +341,7 @@ kubectl get ingress -n payme          # the ALB address, ready after ~2 minutes
 ```
 
 From now on: push to `main` → dev updates by itself. **Actions → Promote dev to prod** opens the release PR.
-For prod, repeat steps 3–5 and 7 with `envs/prod`, `deploy/prod` and `argocd/prod`.
+For prod: run the Terraform workflow for `prod` (it waits for your approval), then repeat steps 4–5 and 7 with `deploy/prod` and `argocd/prod`.
 
 ---
 
@@ -339,6 +358,26 @@ For prod, repeat steps 3–5 and 7 with `envs/prod`, `deploy/prod` and `argocd/p
 Alert ideas: `payme_outbox_pending > 100` for 5 minutes (SQS publishing stuck); messages in the DLQ (CloudWatch `ApproximateNumberOfMessagesVisible` on the DLQ).
 
 ---
+
+## 🏗️ Infrastructure pipeline
+
+Nobody runs `terraform apply` by hand after the one-time bootstrap. `.github/workflows/terraform.yml` does it:
+
+| Event | What happens | AWS role used |
+|---|---|---|
+| Pull request touching `terraform/` | `fmt` · `validate` · Checkov · **plan for global, dev and prod**, each posted as a PR comment (updated on every push) | `payme-terraform-plan` (read-only) |
+| Merge to `main` | Applies in order: **global → dev → prod**. Each job re-plans, then applies exactly that plan | `payme-terraform-apply` |
+| prod apply | Waits for a **required reviewer** in the `prod` GitHub environment | `payme-terraform-apply` |
+| Manual run | Plan, apply or destroy one stack (destroy needs the stack name typed again) | plan or apply role |
+
+**Why it's safe:**
+- **No AWS keys in GitHub.** Both roles are assumed with OIDC.
+- **Pull requests can only read.** The apply role trusts *only* jobs running in the `global`, `dev` or `prod` environments, so a pull request (even from a fork) can never change infrastructure.
+- **Approvals happen in GitHub.** Environment protection rules decide who may apply to prod.
+- **No overlapping applies.** One stack runs at a time, and state is locked in DynamoDB.
+- **Office hours respected.** The dev apply refuses to run while dev is shut down (17:00–08:00 and weekends), and asks you to re-run it in working hours.
+
+Composite action: `.github/actions/terraform` (OIDC login → init → plan → apply the saved plan).
 
 ## ⏰ Office hours: off at 17:00, on at 08:00
 
@@ -374,20 +413,16 @@ aws sqs get-queue-attributes --queue-url $(terraform -chdir=terraform/envs/dev o
 
 If a message appears in the dead-letter queue, read it with `aws sqs receive-message` to see the API error.
 
-**Run `terraform apply` during working hours.** At night the node group sits at 0, below Terraform's minimum of 2.
-An apply then would try to restore the minimum and fail. In the daytime there's no difference to reconcile.
+**Apply during working hours.** At night the node group sits at 0, below Terraform's minimum of 2, so an apply would fail.
+The pipeline's dev job checks the time and stops with a clear message instead.
 
 ## 💰 Cost and teardown
 
 Delete in this order, so AWS load balancers don't block VPC deletion:
 
-```bash
-kubectl delete -f argocd/dev/                 # removes the Ingress → the ALB
-terraform -chdir=terraform/envs/dev destroy
-terraform -chdir=terraform/global destroy     # last, after every environment is gone
-```
-
----
+1. `kubectl delete -f argocd/dev/`: removes the Ingress and with it the ALB.
+2. **Actions → Terraform → Run workflow**: stack `dev`, action `destroy`, and type `dev` in the confirm box. Repeat for `prod`.
+3. Last, after every environment is gone: run `terraform destroy` in `terraform/global` from your laptop. It holds the pipeline's own roles, so the pipeline can't remove it.
 
 ## 🧠 Design principles
 

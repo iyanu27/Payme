@@ -1,0 +1,86 @@
+name: Terraform run
+description: Log in to AWS with OIDC, init the S3 backend, then plan, apply or destroy one stack.
+
+inputs:
+  stack-dir:
+    description: Terraform root, e.g. terraform/envs/dev
+    required: true
+  mode:
+    description: plan | apply | destroy
+    required: true
+  role-arn:
+    description: IAM role to assume through GitHub OIDC
+    required: true
+  aws-region:
+    required: true
+  state-bucket:
+    required: true
+  lock-table:
+    required: true
+  eks-api-cidrs:
+    description: JSON list for cluster_endpoint_public_access_cidrs (env stacks only)
+    required: false
+    default: ""
+  terraform-version:
+    required: false
+    default: "1.9.8"
+
+outputs:
+  has-changes:
+    description: "true when the plan contains changes"
+    value: ${{ steps.plan.outputs.has-changes }}
+
+runs:
+  using: composite
+  steps:
+    - uses: hashicorp/setup-terraform@v4
+      with:
+        terraform_version: ${{ inputs.terraform-version }}
+        terraform_wrapper: false
+
+    - uses: aws-actions/configure-aws-credentials@v6
+      with:
+        role-to-assume: ${{ inputs.role-arn }}
+        aws-region: ${{ inputs.aws-region }}
+        role-session-name: terraform-${{ github.run_id }}
+
+    - name: Init (S3 state, DynamoDB lock)
+      shell: bash
+      run: |
+        terraform -chdir="${{ inputs.stack-dir }}" init -input=false \
+          -backend-config="bucket=${{ inputs.state-bucket }}" \
+          -backend-config="region=${{ inputs.aws-region }}" \
+          -backend-config="dynamodb_table=${{ inputs.lock-table }}"
+
+    - name: Plan
+      id: plan
+      shell: bash
+      env:
+        TF_IN_AUTOMATION: "true"
+        TF_INPUT: "false"
+        CIDRS: ${{ inputs.eks-api-cidrs }}
+      run: |
+        if [ -n "$CIDRS" ]; then export TF_VAR_cluster_endpoint_public_access_cidrs="$CIDRS"; fi
+        destroy_flag=""
+        if [ "${{ inputs.mode }}" = "destroy" ]; then destroy_flag="-destroy"; fi
+        set +e
+        terraform -chdir="${{ inputs.stack-dir }}" plan $destroy_flag -lock-timeout=5m \
+          -detailed-exitcode -out=tfplan -no-color
+        code=$?
+        set -e
+        if [ "$code" = "1" ]; then echo "::error::terraform plan failed"; exit 1; fi
+        echo "has-changes=$([ "$code" = "2" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+        terraform -chdir="${{ inputs.stack-dir }}" show -no-color tfplan > "$RUNNER_TEMP/plan.txt"
+        {
+          echo "### Terraform ${{ inputs.mode }}: \`${{ inputs.stack-dir }}\`"
+          echo '```'
+          grep -E '^Plan:|^No changes|will be (created|destroyed|updated|replaced)|must be replaced' "$RUNNER_TEMP/plan.txt" | head -60 || true
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Apply the reviewed plan
+      if: inputs.mode != 'plan' && steps.plan.outputs.has-changes == 'true'
+      shell: bash
+      env:
+        TF_IN_AUTOMATION: "true"
+      run: terraform -chdir="${{ inputs.stack-dir }}" apply -input=false -lock-timeout=5m tfplan

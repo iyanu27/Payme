@@ -1,0 +1,219 @@
+name: Terraform
+
+# Pull request  → validate + Checkov + plan every stack, plan posted on the PR (read-only role)
+# Merge to main → apply in order: global → dev → prod (each in its GitHub environment;
+#                 add "required reviewers" to the prod environment to approve prod changes)
+# Manual run    → plan, apply or destroy one stack
+on:
+  pull_request:
+    paths: ["terraform/**", ".github/workflows/terraform.yml", ".github/actions/terraform/**"]
+  push:
+    branches: [main]
+    paths: ["terraform/**", ".github/workflows/terraform.yml", ".github/actions/terraform/**"]
+  workflow_dispatch:
+    inputs:
+      stack:
+        description: Stack
+        type: choice
+        options: [global, dev, prod]
+      action:
+        description: Action
+        type: choice
+        options: [plan, apply, destroy]
+        default: plan
+      confirm:
+        description: For destroy, type the stack name again
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  TF_VERSION: "1.9.8"
+
+jobs:
+  # ---------------------------------------------------------------- checks
+  checks:
+    name: fmt · validate · Checkov
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+      - run: terraform -chdir=terraform fmt -check -recursive
+      - name: Validate every root
+        run: |
+          for root in global envs/dev envs/prod; do
+            terraform -chdir="terraform/$root" init -backend=false -input=false >/dev/null
+            terraform -chdir="terraform/$root" validate
+          done
+      - name: Checkov (fails on any unexplained finding)
+        uses: bridgecrewio/checkov-action@fbad74212186c2f7e34d7c9ca11520926da12d14 # v12
+        with:
+          directory: terraform
+          framework: terraform
+          download_external_modules: true
+          quiet: true
+
+  # ---------------------------------------------------------------- plan on PRs
+  plan:
+    if: github.event_name == 'pull_request' && vars.AWS_TF_PLAN_ROLE_ARN != ''
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { stack: global, dir: terraform/global, cidrs: "" }
+          - { stack: dev, dir: terraform/envs/dev, cidrs: DEV }
+          - { stack: prod, dir: terraform/envs/prod, cidrs: PROD }
+    concurrency:
+      group: terraform-plan-${{ matrix.stack }}-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v7
+      - id: tf
+        uses: ./.github/actions/terraform
+        with:
+          stack-dir: ${{ matrix.dir }}
+          mode: plan
+          role-arn: ${{ vars.AWS_TF_PLAN_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          state-bucket: ${{ vars.TF_STATE_BUCKET }}
+          lock-table: ${{ vars.TF_LOCK_TABLE }}
+          eks-api-cidrs: ${{ matrix.cidrs == 'DEV' && vars.DEV_EKS_API_CIDRS || matrix.cidrs == 'PROD' && vars.PROD_EKS_API_CIDRS || '' }}
+          terraform-version: ${{ env.TF_VERSION }}
+      - name: Post the plan on the PR (one comment per stack, updated on every push)
+        uses: actions/github-script@v9
+        env:
+          STACK: ${{ matrix.stack }}
+          CHANGES: ${{ steps.tf.outputs.has-changes }}
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = `<!-- terraform-plan:${process.env.STACK} -->`;
+            let plan = fs.readFileSync(`${process.env.RUNNER_TEMP}/plan.txt`, 'utf8');
+            if (plan.length > 60000) plan = plan.slice(0, 60000) + '\n… truncated, see the workflow logs';
+            const summary = (plan.match(/^(Plan:.*|No changes.*)$/m) || ['(see logs)'])[0];
+            const body = `${marker}\n### Terraform plan · \`${process.env.STACK}\`\n**${summary}**\n\n<details><summary>Full plan</summary>\n\n\`\`\`terraform\n${plan}\n\`\`\`\n</details>`;
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+            const existing = comments.find(c => c.body && c.body.includes(marker));
+            if (existing) await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            else await github.rest.issues.createComment({ owner, repo, issue_number, body });
+
+  # ---------------------------------------------------------------- apply on main
+  apply-global:
+    if: github.event_name == 'push' && vars.AWS_TF_APPLY_ROLE_ARN != ''
+    needs: checks
+    runs-on: ubuntu-latest
+    environment: global
+    permissions: { contents: read, id-token: write }
+    concurrency: { group: terraform-apply-global, cancel-in-progress: false }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/terraform
+        with:
+          stack-dir: terraform/global
+          mode: apply
+          role-arn: ${{ vars.AWS_TF_APPLY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          state-bucket: ${{ vars.TF_STATE_BUCKET }}
+          lock-table: ${{ vars.TF_LOCK_TABLE }}
+          terraform-version: ${{ env.TF_VERSION }}
+
+  apply-dev:
+    needs: apply-global
+    runs-on: ubuntu-latest
+    environment: dev
+    permissions: { contents: read, id-token: write }
+    concurrency: { group: terraform-apply-dev, cancel-in-progress: false }
+    steps:
+      - uses: actions/checkout@v7
+      - name: Refuse to apply while dev is in office-hours shutdown
+        run: |
+          # At night the node group is scaled to 0, below Terraform's min_size, so an apply would fail.
+          day=$(TZ=Africa/Lagos date +%u); hour=$(TZ=Africa/Lagos date +%H)
+          if [ "$day" -gt 5 ] || [ "$hour" -lt 8 ] || [ "$hour" -ge 17 ]; then
+            echo "::error::dev is shut down outside 08:00-17:00 Mon-Fri (Africa/Lagos). Re-run this job during working hours."
+            exit 1
+          fi
+      - uses: ./.github/actions/terraform
+        with:
+          stack-dir: terraform/envs/dev
+          mode: apply
+          role-arn: ${{ vars.AWS_TF_APPLY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          state-bucket: ${{ vars.TF_STATE_BUCKET }}
+          lock-table: ${{ vars.TF_LOCK_TABLE }}
+          eks-api-cidrs: ${{ vars.DEV_EKS_API_CIDRS }}
+          terraform-version: ${{ env.TF_VERSION }}
+
+  apply-prod:
+    needs: apply-dev
+    runs-on: ubuntu-latest
+    environment: prod # add required reviewers here: the job waits for approval
+    permissions: { contents: read, id-token: write }
+    concurrency: { group: terraform-apply-prod, cancel-in-progress: false }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/terraform
+        with:
+          stack-dir: terraform/envs/prod
+          mode: apply
+          role-arn: ${{ vars.AWS_TF_APPLY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          state-bucket: ${{ vars.TF_STATE_BUCKET }}
+          lock-table: ${{ vars.TF_LOCK_TABLE }}
+          eks-api-cidrs: ${{ vars.PROD_EKS_API_CIDRS }}
+          terraform-version: ${{ env.TF_VERSION }}
+
+  # ---------------------------------------------------------------- manual
+  manual-plan:
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'plan'
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/terraform
+        with:
+          stack-dir: ${{ inputs.stack == 'global' && 'terraform/global' || format('terraform/envs/{0}', inputs.stack) }}
+          mode: plan
+          role-arn: ${{ vars.AWS_TF_PLAN_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          state-bucket: ${{ vars.TF_STATE_BUCKET }}
+          lock-table: ${{ vars.TF_LOCK_TABLE }}
+          eks-api-cidrs: ${{ inputs.stack == 'dev' && vars.DEV_EKS_API_CIDRS || inputs.stack == 'prod' && vars.PROD_EKS_API_CIDRS || '' }}
+          terraform-version: ${{ env.TF_VERSION }}
+
+  manual-change:
+    if: github.event_name == 'workflow_dispatch' && inputs.action != 'plan'
+    needs: checks
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.stack }} # same approvals as the automatic path
+    permissions: { contents: read, id-token: write }
+    concurrency: { group: "terraform-apply-${{ inputs.stack }}", cancel-in-progress: false }
+    steps:
+      - name: Confirm destroy
+        if: inputs.action == 'destroy' && inputs.confirm != inputs.stack
+        run: |
+          echo "::error::To destroy '${{ inputs.stack }}', type '${{ inputs.stack }}' in the confirm box."
+          exit 1
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/terraform
+        with:
+          stack-dir: ${{ inputs.stack == 'global' && 'terraform/global' || format('terraform/envs/{0}', inputs.stack) }}
+          mode: ${{ inputs.action }}
+          role-arn: ${{ vars.AWS_TF_APPLY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          state-bucket: ${{ vars.TF_STATE_BUCKET }}
+          lock-table: ${{ vars.TF_LOCK_TABLE }}
+          eks-api-cidrs: ${{ inputs.stack == 'dev' && vars.DEV_EKS_API_CIDRS || inputs.stack == 'prod' && vars.PROD_EKS_API_CIDRS || '' }}
+          terraform-version: ${{ env.TF_VERSION }}

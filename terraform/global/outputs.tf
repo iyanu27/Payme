@@ -27,3 +27,13 @@ output "github_oidc_provider_arn" {
   description = "GitHub OIDC provider ARN."
   value       = local.github_oidc_arn
 }
+
+output "terraform_plan_role_arn" {
+  description = "GitHub variable AWS_TF_PLAN_ROLE_ARN."
+  value       = try(aws_iam_role.tf_plan[0].arn, null)
+}
+
+output "terraform_apply_role_arn" {
+  description = "GitHub variable AWS_TF_APPLY_ROLE_ARN."
+  value       = try(aws_iam_role.tf_apply[0].arn, null)
+}

@@ -351,3 +351,18 @@ EventBridge Scheduler stops non-production outside working hours, Monday to Frid
 **Interaction with Terraform:** the EKS module ignores `desired_size` drift but not `min_size`. In the daytime the schedule has put min/desired back to the Terraform values, so plans are clean. Avoid applying at night.
 
 **Enabled:** dev (`enable_office_hours = true`); prod defaults to `false`.
+
+## Terraform pipeline (`.github/workflows/terraform.yml`)
+
+After the one-time bootstrap of `global`, GitHub Actions runs all plans and applies.
+
+| Role (created in `global/terraform-pipeline.tf`) | Trusted OIDC subjects | Permissions |
+|---|---|---|
+| `payme-terraform-plan` | `repo:iyanu27/Payme:pull_request`, `…:ref:refs/heads/main` | `ReadOnlyAccess` + read state + take/release the DynamoDB lock |
+| `payme-terraform-apply` | `…:environment:global`, `…:environment:dev`, `…:environment:prod` | `AdministratorAccess` (see below) |
+
+- **Pull requests** plan every stack with the read-only role and post each plan as a PR comment.
+- **Merges to main** apply global → dev → prod. Each job runs in its GitHub environment, so environment protection rules (required reviewers, main-only) gate every apply. The apply role can't be assumed outside those environments.
+- **Why the apply role is broad.** Terraform here creates IAM roles, KMS keys, VPCs, EKS and RDS, so a narrow policy breaks with every new resource type. The control is *who* can assume it. In an AWS Organization, add a permissions boundary to the role and SCPs that block the riskiest actions (for example leaving the organization, or disabling CloudTrail), and give each workload account its own apply role: override `AWS_TF_APPLY_ROLE_ARN` per GitHub environment.
+- **Dev office hours.** The dev apply job refuses to run 17:00–08:00 and at weekends, when the node group is at zero.
+- **Bootstrap and final teardown of `global` stay manual**, because `global` contains the pipeline's own roles.

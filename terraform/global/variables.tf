@@ -56,3 +56,15 @@ variable "image_retention_count" {
   type        = number
   default     = 30
 }
+
+variable "terraform_state_bucket" {
+  description = "Name of the S3 bucket holding Terraform state. Setting it creates the plan/apply roles for the Terraform pipeline."
+  type        = string
+  default     = ""
+}
+
+variable "terraform_lock_table" {
+  description = "DynamoDB table used for Terraform state locking."
+  type        = string
+  default     = "payme-tf-locks"
+}

@@ -11,3 +11,7 @@ region = "us-east-1"
 
 # Multi-account: let the dev and prod accounts pull images.
 # ecr_pull_account_ids = ["111111111111", "222222222222"]
+
+# Terraform pipeline: set to your state bucket to create the plan/apply roles it uses.
+# terraform_state_bucket = "payme-tfstate-123456789012"
+# terraform_lock_table   = "payme-tf-locks"
