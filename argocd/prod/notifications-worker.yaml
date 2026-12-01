@@ -1,0 +1,28 @@
+# notifications-worker in prod: the shared chart + this environment's values file (Argo CD multi-source).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: notifications-worker
+  namespace: argocd
+spec:
+  project: payme
+  sources:
+    - repoURL: https://github.com/iyanu27/Payme.git
+      targetRevision: main
+      path: charts/payme-service
+      helm:
+        releaseName: notifications-worker
+        valueFiles:
+          - $values/deploy/prod/notifications-worker.yaml
+    - repoURL: https://github.com/iyanu27/Payme.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: payme
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

@@ -1,0 +1,15 @@
+{{- if .Values.service.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "payme.name" . }}
+  labels:
+    {{- include "payme.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "payme.selector" . | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+{{- end }}

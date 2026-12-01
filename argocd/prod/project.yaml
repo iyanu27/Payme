@@ -1,0 +1,15 @@
+# Guard rails for Argo CD in the prod cluster: only this repo, only these namespaces.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: payme
+  namespace: argocd
+spec:
+  description: Payme (prod)
+  sourceRepos:
+    - https://github.com/iyanu27/Payme.git
+  destinations:
+    - { server: https://kubernetes.default.svc, namespace: payme }
+  clusterResourceWhitelist:
+    - { group: "", kind: Namespace }
+    - { group: external-secrets.io, kind: ClusterSecretStore }

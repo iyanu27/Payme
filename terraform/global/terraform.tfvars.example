@@ -1,0 +1,13 @@
+# Copy to terraform.tfvars (git-ignored) and adjust.
+
+region = "us-east-1"
+
+# Optional: named profile, or a role to assume in the shared-services account.
+# aws_profile     = "payme-shared"
+# assume_role_arn = "arn:aws:iam::000000000000:role/terraform-deploy"
+
+# Set to false if this account already has a GitHub OIDC provider.
+# create_github_oidc_provider = true
+
+# Multi-account: let the dev and prod accounts pull images.
+# ecr_pull_account_ids = ["111111111111", "222222222222"]

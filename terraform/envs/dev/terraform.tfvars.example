@@ -1,0 +1,15 @@
+# Copy to terraform.tfvars (git-ignored) and adjust.
+
+region = "us-east-1"
+
+# Your public IP: curl -s https://checkip.amazonaws.com
+cluster_endpoint_public_access_cidrs = ["203.0.113.10/32"]
+
+# Optional: named profile, or a role to assume in the dev account.
+# aws_profile     = "payme-dev"
+# assume_role_arn = "arn:aws:iam::111111111111:role/terraform-deploy"
+
+# Optional: extra cluster admins (e.g. your SSO admin role).
+# cluster_admin_principal_arns = ["arn:aws:iam::111111111111:role/AWSReservedSSO_AdministratorAccess_abc123"]
+
+# enable_cloudwatch_observability = false

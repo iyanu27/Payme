@@ -1,0 +1,37 @@
+name: Promote dev to prod
+
+# Run by hand once dev looks good. Opens a PR copying dev's image tags into prod's values.
+# Merging the PR is the production release; Argo CD in the prod cluster applies it.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Copy image tags from dev to prod
+        run: |
+          for svc in ledger-api notifications-worker; do
+            tag=$(yq '.image.tag' "deploy/dev/$svc.yaml")
+            yq -i ".image.tag = \"$tag\"" "deploy/prod/$svc.yaml"
+          done
+          git diff
+      - name: Open the promotion PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet; then echo "prod already matches dev"; exit 0; fi
+          branch="promote/$(date +%Y%m%d-%H%M%S)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "deploy(prod): promote dev images"
+          git push -u origin "$branch"
+          gh pr create --base main --head "$branch" \
+            --title "Promote dev to prod" \
+            --body "Copies the image tags running in dev into deploy/prod. Same images, no rebuild. Merge to release; Argo CD in the prod cluster syncs it."

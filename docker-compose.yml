@@ -1,0 +1,48 @@
+# Payme on your laptop: ledger API on http://localhost:8080, SQS emulator UI on http://localhost:9325
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: payme
+      POSTGRES_USER: payme
+      POSTGRES_PASSWORD: payme # local only
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U payme -d payme"]
+      interval: 3s
+      retries: 20
+
+  sqs:
+    image: softwaremill/elasticmq-native:1.7.1
+    ports:
+      - "9325:9325" # queue browser
+    volumes:
+      - ./local/elasticmq.conf:/opt/elasticmq.conf:ro
+
+  ledger-api:
+    build: ./services/ledger-api
+    ports:
+      - "8080:8080"
+    environment:
+      ConnectionStrings__Ledger: Host=postgres;Database=payme;Username=payme;Password=payme
+      Sqs__ServiceUrl: http://sqs:9324
+      Sqs__QueueUrl: http://sqs:9324/000000000000/payme-local-transfer-events
+      App__Version: local
+      # ElasticMQ ignores credentials, but the AWS SDK wants some.
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
+      AWS_REGION: eu-west-1
+    depends_on:
+      postgres:
+        condition: service_healthy
+      sqs:
+        condition: service_started
+
+  notifications-worker:
+    build: ./services/notifications-worker
+    environment:
+      Sqs__ServiceUrl: http://sqs:9324
+      Sqs__QueueUrl: http://sqs:9324/000000000000/payme-local-transfer-events
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
+      AWS_REGION: eu-west-1
+    depends_on: [sqs]

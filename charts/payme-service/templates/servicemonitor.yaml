@@ -1,0 +1,16 @@
+{{- if and .Values.serviceMonitor.enabled .Values.service.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "payme.name" . }}
+  labels:
+    {{- include "payme.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "payme.selector" . | nindent 6 }}
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: {{ .Values.serviceMonitor.interval }}
+{{- end }}

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: payme-service
+description: One chart for every Payme service. Each service and environment differs only by its values file.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

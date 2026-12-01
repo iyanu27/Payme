@@ -1,0 +1,19 @@
+# Cluster-wide Payme platform objects for prod (the ClusterSecretStore).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: payme-platform
+  namespace: argocd
+spec:
+  project: payme
+  source:
+    repoURL: https://github.com/iyanu27/Payme.git
+    targetRevision: main
+    path: deploy/prod/platform
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: payme
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

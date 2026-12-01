@@ -1,0 +1,63 @@
+# Defaults shared by every Payme service. Per-service, per-environment values live in deploy/<env>/.
+
+image:
+  repository: ""          # ECR repository URL
+  tag: ""                 # set by CI (commit SHA); never "latest"
+  pullPolicy: IfNotPresent
+
+replicaCount: 2
+containerPort: 8080
+
+# Must match the EKS Pod Identity association created by Terraform
+# (namespace payme + this service account name → IAM role).
+serviceAccount:
+  name: ""
+
+# Plain, non-secret settings (e.g. AWS_REGION, Sqs__QueueUrl).
+env: {}
+
+probes:
+  liveness: /health/live
+  readiness: /health/ready
+
+resources:
+  requests: { cpu: 100m, memory: 160Mi }
+  limits: { memory: 384Mi }
+
+service:
+  enabled: true
+  port: 80
+
+# Internet-facing AWS Application Load Balancer, created by the AWS Load Balancer Controller.
+ingress:
+  enabled: false
+  groupName: payme          # services sharing a group share one ALB
+  host: ""                  # empty = any host (use the ALB DNS name)
+  path: /api
+  certificateArn: ""        # ACM certificate → HTTPS + HTTP→HTTPS redirect
+  wafAclArn: ""             # AWS WAF web ACL to attach
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+
+pdb:
+  enabled: true
+  minAvailable: 1
+
+serviceMonitor:
+  enabled: true
+  interval: 15s
+
+# Database credentials from AWS Secrets Manager (the RDS-managed master secret),
+# synced into a Kubernetes Secret by External Secrets Operator and loaded as env vars.
+database:
+  enabled: false
+  secretStore: aws-secrets-manager
+  rdsSecretName: ""         # terraform output rds_master_secret_name
+  host: ""                  # terraform output rds_endpoint
+  port: 5432
+  name: payme
+  refreshInterval: 1h

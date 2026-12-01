@@ -1,0 +1,28 @@
+# ledger-api in prod: the shared chart + this environment's values file (Argo CD multi-source).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ledger-api
+  namespace: argocd
+spec:
+  project: payme
+  sources:
+    - repoURL: https://github.com/iyanu27/Payme.git
+      targetRevision: main
+      path: charts/payme-service
+      helm:
+        releaseName: ledger-api
+        valueFiles:
+          - $values/deploy/prod/ledger-api.yaml
+    - repoURL: https://github.com/iyanu27/Payme.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: payme
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

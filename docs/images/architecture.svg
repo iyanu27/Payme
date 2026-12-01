@@ -1,0 +1,243 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1070" width="1440" height="1070" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>Payme architecture: wallet and transfers on AWS EKS with GitOps</title>
+  <defs>
+    <marker id="m-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1971C2"/></marker>
+    <marker id="m-orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#E8590C"/></marker>
+    <marker id="m-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#7048E8"/></marker>
+    <marker id="m-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2F9E44"/></marker>
+    <marker id="m-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#495057"/></marker>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#1c2b3a" flood-opacity="0.12"/></filter>
+    <linearGradient id="aws" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#232F3E"/><stop offset="1" stop-color="#3B4B61"/></linearGradient>
+  </defs>
+
+  <rect width="1440" height="1070" rx="18" fill="#F8FAFC"/>
+
+  <!-- title -->
+  <text x="40" y="52" font-size="26" font-weight="700" fill="#0F172A">Payme <tspan fill="#64748B" font-weight="500">· wallet &amp; transfers on AWS</tspan></text>
+  <text x="40" y="80" font-size="14" fill="#64748B">EKS · GitOps with Argo CD · one AWS account per environment · no long-lived credentials</text>
+
+  <!-- ===================== GITHUB ===================== -->
+  <g>
+    <rect x="40" y="110" width="340" height="80" rx="14" fill="#FFFFFF" stroke="#CBD5E1" filter="url(#sh)"/>
+    <circle cx="80" cy="150" r="20" fill="#0F172A"/><text x="80" y="155" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">DEV</text>
+    <text x="114" y="146" font-size="16" font-weight="700" fill="#0F172A">Developer</text>
+    <text x="114" y="166" font-size="12.5" fill="#64748B">git push to main · merges promotion PRs</text>
+  </g>
+  <rect x="40" y="220" width="340" height="740" rx="16" fill="#F1F3F5" stroke="#24292F" stroke-width="1.5"/>
+  <rect x="40" y="220" width="340" height="40" rx="16" fill="#24292F"/><rect x="40" y="244" width="340" height="16" fill="#24292F"/>
+  <text x="60" y="246" font-size="15" font-weight="700" fill="#FFFFFF">GitHub</text>
+  <text x="362" y="246" font-size="12" fill="#ADB5BD" text-anchor="end">iyanu27/Payme</text>
+
+  <g>
+    <rect x="60" y="280" width="300" height="100" rx="12" fill="#FFFFFF" stroke="#CED4DA" filter="url(#sh)"/>
+    <text x="80" y="308" font-size="15" font-weight="700" fill="#0F172A">Repository · source of truth</text>
+    <text x="80" y="330" font-size="12.5" fill="#495057">services/ · charts/ · terraform/ · argocd/</text>
+    <rect x="80" y="344" width="120" height="22" rx="11" fill="#FFF4E6" stroke="#FFA94D"/><text x="140" y="359" font-size="11.5" fill="#D9480F" text-anchor="middle">deploy/dev</text>
+    <rect x="212" y="344" width="120" height="22" rx="11" fill="#FFF4E6" stroke="#FFA94D"/><text x="272" y="359" font-size="11.5" fill="#D9480F" text-anchor="middle">deploy/prod</text>
+  </g>
+
+  <g>
+    <rect x="60" y="430" width="300" height="510" rx="12" fill="#FFFFFF" stroke="#CED4DA" filter="url(#sh)"/>
+    <text x="80" y="458" font-size="15" font-weight="700" fill="#0F172A">GitHub Actions · CI</text>
+    <text x="80" y="478" font-size="12" fill="#64748B">ci.yml, on every push to main</text>
+    <g font-size="13" fill="#212529">
+      <circle cx="92" cy="514" r="12" fill="#7048E8"/><text x="92" y="518.5" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">1</text>
+      <text x="114" y="511">Test</text><text x="114" y="527" font-size="11.5" fill="#64748B">ledger tests on real PostgreSQL</text>
+      <circle cx="92" cy="566" r="12" fill="#7048E8"/><text x="92" y="570.5" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">2</text>
+      <text x="114" y="563">Validate</text><text x="114" y="579" font-size="11.5" fill="#64748B">helm lint · kubeconform · terraform</text>
+      <circle cx="92" cy="618" r="12" fill="#7048E8"/><text x="92" y="622.5" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">3</text>
+      <text x="114" y="615">Build image</text><text x="114" y="631" font-size="11.5" fill="#64748B">tag = commit SHA</text>
+      <circle cx="92" cy="670" r="12" fill="#7048E8"/><text x="92" y="674.5" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">4</text>
+      <text x="114" y="667">Scan with Trivy</text><text x="114" y="683" font-size="11.5" fill="#64748B">fail on HIGH / CRITICAL</text>
+      <circle cx="92" cy="722" r="12" fill="#7048E8"/><text x="92" y="726.5" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">5</text>
+      <text x="114" y="719">Push to ECR</text><text x="114" y="735" font-size="11.5" fill="#64748B">OIDC → IAM role, no access keys</text>
+      <circle cx="92" cy="774" r="12" fill="#7048E8"/><text x="92" y="778.5" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">6</text>
+      <text x="114" y="771">Commit new tag</text><text x="114" y="787" font-size="11.5" fill="#64748B">to deploy/dev (GitOps hand-off)</text>
+    </g>
+    <line x1="92" y1="526" x2="92" y2="554" stroke="#B197FC" stroke-width="2"/>
+    <line x1="92" y1="578" x2="92" y2="606" stroke="#B197FC" stroke-width="2"/>
+    <line x1="92" y1="630" x2="92" y2="658" stroke="#B197FC" stroke-width="2"/>
+    <line x1="92" y1="682" x2="92" y2="710" stroke="#B197FC" stroke-width="2"/>
+    <line x1="92" y1="734" x2="92" y2="762" stroke="#B197FC" stroke-width="2"/>
+    <line x1="80" y1="816" x2="340" y2="816" stroke="#E9ECEF"/>
+    <text x="80" y="842" font-size="13" font-weight="600" fill="#212529">promote.yml · run by hand</text>
+    <text x="80" y="862" font-size="11.5" fill="#64748B">opens a PR: dev image tags → prod</text>
+    <text x="80" y="880" font-size="11.5" fill="#64748B">merge = production release</text>
+  </g>
+
+  <!-- ===================== USERS ===================== -->
+  <g>
+    <rect x="750" y="18" width="350" height="66" rx="14" fill="#FFFFFF" stroke="#CBD5E1" filter="url(#sh)"/>
+    <circle cx="786" cy="51" r="19" fill="#1971C2"/><text x="786" y="55.5" font-size="11.5" font-weight="700" fill="#fff" text-anchor="middle">APP</text>
+    <text x="816" y="46" font-size="15" font-weight="700" fill="#0F172A">Wallet apps &amp; clients</text>
+    <text x="816" y="66" font-size="12" fill="#64748B">HTTPS · Idempotency-Key on every payment</text>
+  </g>
+
+  <!-- ===================== AWS ===================== -->
+  <rect x="420" y="100" width="980" height="900" rx="18" fill="#FFF8F0" stroke="#232F3E" stroke-width="1.5"/>
+  <rect x="420" y="100" width="980" height="40" rx="18" fill="url(#aws)"/><rect x="420" y="124" width="980" height="16" fill="#3B4B61"/>
+  <text x="444" y="126" font-size="15" font-weight="700" fill="#FFFFFF">AWS</text>
+  <text x="490" y="126" font-size="12.5" fill="#FFD8A8">AWS Organizations · everything below is Terraform</text>
+
+  <!-- workload account -->
+  <rect x="440" y="152" width="940" height="712" rx="14" fill="#FFFFFF" stroke="#FF9900" stroke-width="1.5"/>
+  <text x="460" y="178" font-size="14.5" font-weight="700" fill="#0F172A">Workload account · dev</text>
+  <text x="640" y="178" font-size="12" fill="#B35C00">prod: same code, own account, HA sizing</text>
+
+  <!-- VPC -->
+  <rect x="456" y="194" width="908" height="560" rx="12" fill="#F4FBF4" stroke="#2F9E44" stroke-dasharray="7 4" stroke-width="1.4"/>
+  <text x="474" y="216" font-size="13.5" font-weight="700" fill="#2B8A3E">VPC · 3 Availability Zones</text>
+  <text x="680" y="216" font-size="12" fill="#2F9E44">public · private · database subnets</text>
+
+  <!-- public subnet row -->
+  <g>
+    <rect x="760" y="232" width="320" height="62" rx="12" fill="#E7F5FF" stroke="#1971C2" stroke-width="1.5"/>
+    <circle cx="790" cy="263" r="17" fill="#1971C2"/><text x="790" y="267.5" font-size="10.5" font-weight="700" fill="#fff" text-anchor="middle">ALB</text>
+    <text x="816" y="258" font-size="14" font-weight="700" fill="#0F172A">Application Load Balancer</text>
+    <text x="816" y="277" font-size="11.5" fill="#1864AB">public subnets · + ACM TLS · + AWS WAF</text>
+  </g>
+  <g>
+    <rect x="1104" y="232" width="244" height="62" rx="12" fill="#FFFFFF" stroke="#ADB5BD"/>
+    <text x="1124" y="258" font-size="13.5" font-weight="700" fill="#0F172A">NAT gateway</text>
+    <text x="1124" y="277" font-size="11.5" fill="#64748B">outbound only for private subnets</text>
+  </g>
+  <g>
+    <rect x="474" y="232" width="262" height="62" rx="12" fill="#FFFFFF" stroke="#ADB5BD"/>
+    <text x="492" y="258" font-size="13.5" font-weight="700" fill="#0F172A">EKS API endpoint</text>
+    <text x="492" y="277" font-size="11.5" fill="#64748B">private + your IP only · CI never calls it</text>
+  </g>
+
+  <!-- EKS -->
+  <rect x="474" y="312" width="872" height="320" rx="12" fill="#FFFFFF" stroke="#326CE5" stroke-width="1.5"/>
+  <circle cx="500" cy="337" r="14" fill="#326CE5"/><text x="500" y="341.5" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">EKS</text>
+  <text x="522" y="342" font-size="14.5" font-weight="700" fill="#0F172A">EKS cluster payme-dev</text>
+  <text x="700" y="342" font-size="12" fill="#64748B">managed nodes · KMS encryption</text>
+
+  <!-- add-on chips -->
+  <g font-size="12.5">
+    <rect x="494" y="356" width="176" height="44" rx="10" fill="#FFF4E6" stroke="#E8590C" stroke-width="1.4"/>
+    <text x="582" y="375" font-weight="700" fill="#0F172A" text-anchor="middle">Argo CD</text><text x="582" y="391" font-size="11" fill="#7C2D12" text-anchor="middle">syncs Git → cluster</text>
+    <rect x="682" y="356" width="196" height="44" rx="10" fill="#FFF0F6" stroke="#C2255C" stroke-width="1.2"/>
+    <text x="780" y="375" font-weight="700" fill="#0F172A" text-anchor="middle">External Secrets</text><text x="780" y="391" font-size="11" fill="#A61E4D" text-anchor="middle">Secrets Manager → Secret</text>
+    <rect x="962" y="356" width="182" height="44" rx="10" fill="#E7F5FF" stroke="#1971C2" stroke-width="1.2"/>
+    <text x="1053" y="375" font-weight="700" fill="#0F172A" text-anchor="middle">AWS LB Controller</text><text x="1053" y="391" font-size="11" fill="#1864AB" text-anchor="middle">Ingress → ALB</text>
+    <rect x="1156" y="356" width="178" height="44" rx="10" fill="#FFF9DB" stroke="#F08C00" stroke-width="1.2"/>
+    <text x="1245" y="375" font-weight="700" fill="#0F172A" text-anchor="middle">Prometheus · Grafana</text><text x="1245" y="391" font-size="11" fill="#7C4A03" text-anchor="middle">scrapes /metrics</text>
+  </g>
+
+  <!-- namespace payme -->
+  <rect x="494" y="420" width="840" height="196" rx="12" fill="#F8F9FA" stroke="#868E96" stroke-dasharray="6 4"/>
+  <text x="512" y="444" font-size="13.5" font-weight="700" fill="#343A40">namespace · payme</text>
+  <g>
+    <rect x="512" y="460" width="222" height="140" rx="10" fill="#FFFFFF" stroke="#DEE2E6"/>
+    <text x="528" y="484" font-size="13" font-weight="700" fill="#0F172A">EKS Pod Identity</text>
+    <text x="528" y="506" font-size="11.5" fill="#495057">each service account gets</text>
+    <text x="528" y="522" font-size="11.5" fill="#495057">its own IAM role:</text>
+    <text x="528" y="544" font-size="11.5" fill="#495057">ledger-api → SQS send</text>
+    <text x="528" y="562" font-size="11.5" fill="#495057">worker → SQS receive</text>
+    <text x="528" y="580" font-size="11.5" fill="#495057">external-secrets → 1 secret</text>
+  </g>
+  <g>
+    <rect x="760" y="460" width="320" height="140" rx="12" fill="#EBFBEE" stroke="#2F9E44" stroke-width="1.6" filter="url(#sh)"/>
+    <text x="780" y="488" font-size="15" font-weight="700" fill="#0F172A">ledger-api <tspan font-size="12" font-weight="500" fill="#2B8A3E">· .NET 10 · ×2</tspan></text>
+    <text x="780" y="512" font-size="12" fill="#343A40">accounts · double-entry ledger</text>
+    <text x="780" y="530" font-size="12" fill="#343A40">transfers: idempotency keys +</text>
+    <text x="780" y="548" font-size="12" fill="#343A40">row locks (no overdraft)</text>
+    <text x="780" y="572" font-size="12" fill="#343A40">transactional outbox → SQS</text>
+  </g>
+  <g>
+    <rect x="1110" y="460" width="210" height="140" rx="12" fill="#EBFBEE" stroke="#2F9E44" stroke-width="1.6" filter="url(#sh)"/>
+    <text x="1126" y="488" font-size="14" font-weight="700" fill="#0F172A">notifications-</text>
+    <text x="1126" y="506" font-size="14" font-weight="700" fill="#0F172A">worker <tspan font-size="12" font-weight="500" fill="#2B8A3E">· .NET 10</tspan></text>
+    <text x="1126" y="530" font-size="12" fill="#343A40">long-polls SQS</text>
+    <text x="1126" y="548" font-size="12" fill="#343A40">dedupes by transfer id</text>
+    <text x="1126" y="572" font-size="12" fill="#343A40">retries → DLQ</text>
+  </g>
+
+  <!-- database subnets -->
+  <g>
+    <rect x="760" y="660" width="320" height="76" rx="12" fill="#FFFFFF" stroke="#336791" stroke-width="1.5" filter="url(#sh)"/>
+    <circle cx="790" cy="698" r="17" fill="#336791"/><text x="790" y="702.5" font-size="10.5" font-weight="700" fill="#fff" text-anchor="middle">RDS</text>
+    <text x="816" y="692" font-size="14" font-weight="700" fill="#0F172A">RDS PostgreSQL 17</text>
+    <text x="816" y="711" font-size="11.5" fill="#495057">database subnets · not public · KMS</text>
+    <text x="816" y="727" font-size="11.5" fill="#495057">Multi-AZ in prod · automated backups</text>
+  </g>
+
+  <!-- regional services (account level) -->
+  <g>
+    <rect x="456" y="776" width="228" height="76" rx="12" fill="#FFFFFF" stroke="#C2255C" filter="url(#sh)"/>
+    <circle cx="484" cy="814" r="16" fill="#C2255C"/><text x="484" y="818.5" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">SM</text>
+    <text x="508" y="808" font-size="13.5" font-weight="700" fill="#0F172A">Secrets Manager</text>
+    <text x="508" y="826" font-size="11.5" fill="#495057">RDS-managed password</text>
+    <text x="508" y="842" font-size="11.5" fill="#495057">never in Git or Terraform</text>
+  </g>
+  <g>
+    <rect x="728" y="776" width="352" height="76" rx="12" fill="#FFFFFF" stroke="#1098AD" filter="url(#sh)"/>
+    <circle cx="756" cy="814" r="16" fill="#1098AD"/><text x="756" y="818.5" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">CW</text>
+    <text x="780" y="808" font-size="13.5" font-weight="700" fill="#0F172A">CloudWatch · KMS</text>
+    <text x="780" y="826" font-size="11.5" fill="#495057">control-plane + container logs · VPC flow logs</text>
+    <text x="780" y="842" font-size="11.5" fill="#495057">customer-managed keys for EKS, RDS, ECR</text>
+  </g>
+  <g>
+    <rect x="1110" y="776" width="254" height="76" rx="12" fill="#FFFFFF" stroke="#D6336C" filter="url(#sh)"/>
+    <circle cx="1138" cy="814" r="16" fill="#D6336C"/><text x="1138" y="818.5" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">SQS</text>
+    <text x="1162" y="808" font-size="13.5" font-weight="700" fill="#0F172A">SQS transfer-events</text>
+    <text x="1162" y="826" font-size="11.5" fill="#495057">+ dead-letter queue (5 tries)</text>
+    <text x="1162" y="842" font-size="11.5" fill="#495057">encrypted at rest</text>
+  </g>
+
+  <!-- shared services account -->
+  <rect x="440" y="884" width="940" height="100" rx="14" fill="#FFFFFF" stroke="#FF9900" stroke-width="1.5"/>
+  <text x="460" y="910" font-size="14.5" font-weight="700" fill="#0F172A">Shared services account</text>
+  <g>
+    <rect x="460" y="920" width="420" height="52" rx="10" fill="#FFF4E6" stroke="#FF9900"/>
+    <circle cx="486" cy="946" r="15" fill="#FF9900"/><text x="486" y="950" font-size="9.5" font-weight="700" fill="#fff" text-anchor="middle">ECR</text>
+    <text x="510" y="942" font-size="13" font-weight="700" fill="#0F172A">ECR · payme/ledger-api · payme/notifications-worker</text>
+    <text x="510" y="960" font-size="11.5" fill="#7C4A03">immutable tags · scan on push · pulled by dev and prod</text>
+  </g>
+  <g>
+    <rect x="900" y="920" width="464" height="52" rx="10" fill="#F3F0FF" stroke="#7048E8"/>
+    <circle cx="926" cy="946" r="15" fill="#7048E8"/><text x="926" y="950" font-size="9.5" font-weight="700" fill="#fff" text-anchor="middle">IAM</text>
+    <text x="950" y="942" font-size="13" font-weight="700" fill="#0F172A">IAM role payme-github-ci (GitHub OIDC)</text>
+    <text x="950" y="960" font-size="11.5" fill="#5F3DC4">trusted only from main · can only push to these 2 repos</text>
+  </g>
+
+  <!-- ===================== CONNECTORS ===================== -->
+  <path d="M210 190 V278" fill="none" stroke="#24292F" stroke-width="2" marker-end="url(#m-gray)"/>
+  <path d="M150 380 V428" fill="none" stroke="#7048E8" stroke-width="2" marker-end="url(#m-purple)"/>
+  <text x="160" y="410" font-size="11.5" fill="#7048E8">on push</text>
+  <path d="M300 428 V382" fill="none" stroke="#7048E8" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#m-purple)"/>
+  <text x="290" y="410" font-size="11.5" fill="#7048E8" text-anchor="end">step 6</text>
+  <!-- CI → ECR -->
+  <path d="M360 722 H400 V946 H458" fill="none" stroke="#7048E8" stroke-width="2" marker-end="url(#m-purple)"/>
+  <!-- repo → Argo (GitOps pull) -->
+  <path d="M360 330 H400 V378 H492" fill="none" stroke="#E8590C" stroke-width="2.2" stroke-dasharray="7 5" marker-end="url(#m-orange)"/>
+  <!-- Argo → namespace -->
+  <path d="M582 400 V418" fill="none" stroke="#E8590C" stroke-width="2.2" stroke-dasharray="7 5" marker-end="url(#m-orange)"/>
+  <!-- users → ALB → ledger -->
+  <path d="M920 84 V230" fill="none" stroke="#1971C2" stroke-width="2.4" marker-end="url(#m-blue)"/>
+  <path d="M920 294 V458" fill="none" stroke="#1971C2" stroke-width="2.4" marker-end="url(#m-blue)"/>
+  <text x="930" y="448" font-size="11.5" font-weight="600" fill="#1971C2">/api</text>
+  <!-- ledger → RDS -->
+  <path d="M920 600 V658" fill="none" stroke="#495057" stroke-width="1.8" stroke-dasharray="4 4" marker-end="url(#m-gray)"/>
+  <text x="930" y="640" font-size="11" fill="#495057">SQL (private)</text>
+  <!-- ledger → SQS (outbox publish) → worker -->
+  <path d="M1080 580 H1095 V774" fill="none" stroke="#2F9E44" stroke-width="2.2" marker-end="url(#m-green)"/>
+  <path d="M1215 774 V602" fill="none" stroke="#2F9E44" stroke-width="2.2" marker-end="url(#m-green)"/>
+  <text x="1225" y="700" font-size="11" font-weight="600" fill="#2F9E44">long-poll</text>
+  <text x="1088" y="769" font-size="11" font-weight="600" fill="#2F9E44" text-anchor="end">publish</text>
+  <!-- ECR → EKS pull -->
+  <path d="M706 882 V634" fill="none" stroke="#495057" stroke-width="1.8" stroke-dasharray="4 4" marker-end="url(#m-gray)"/>
+  <text x="714" y="652" font-size="11" fill="#495057">image pull</text>
+  <!-- Secrets Manager → External Secrets -->
+  <path d="M600 774 V682 H740 V402" fill="none" stroke="#C2255C" stroke-width="1.8" stroke-dasharray="4 4" marker-end="url(#m-gray)"/>
+
+  <!-- ===================== LEGEND ===================== -->
+  <g font-size="12.5" fill="#334155">
+    <line x1="44" y1="1036" x2="84" y2="1036" stroke="#1971C2" stroke-width="2.4" marker-end="url(#m-blue)"/><text x="94" y="1040">API traffic</text>
+    <line x1="196" y1="1036" x2="236" y2="1036" stroke="#7048E8" stroke-width="2" marker-end="url(#m-purple)"/><text x="246" y="1040">CI build &amp; push</text>
+    <line x1="384" y1="1036" x2="424" y2="1036" stroke="#E8590C" stroke-width="2.2" stroke-dasharray="7 5" marker-end="url(#m-orange)"/><text x="434" y="1040">GitOps sync</text>
+    <line x1="552" y1="1036" x2="592" y2="1036" stroke="#2F9E44" stroke-width="2.2" marker-end="url(#m-green)"/><text x="602" y="1040">transfer events</text>
+    <line x1="740" y1="1036" x2="780" y2="1036" stroke="#495057" stroke-width="1.8" stroke-dasharray="4 4" marker-end="url(#m-gray)"/><text x="790" y="1040">IAM-authorised access (Pod Identity / node role), no stored keys</text>
+  </g>
+</svg>

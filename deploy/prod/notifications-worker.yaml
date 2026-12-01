@@ -1,0 +1,16 @@
+# notifications-worker in prod. Placeholders in CAPITALS come from terraform outputs.
+image:
+  repository: ECR_NOTIFICATIONS_WORKER_URL
+  tag: v0.1.0                       # CI updates this (commit SHA)
+
+serviceAccount:
+  name: notifications-worker        # → IAM role via EKS Pod Identity (SQS Receive/Delete)
+
+replicaCount: 2
+
+env:
+  AWS_REGION: AWS_REGION_VALUE
+  Sqs__QueueUrl: SQS_QUEUE_URL
+
+pdb:
+  enabled: true

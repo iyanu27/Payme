@@ -1,0 +1,29 @@
+# ledger-api in prod. Placeholders in CAPITALS come from `terraform -chdir=terraform/envs/prod output`
+# and `terraform -chdir=terraform/global output` (see README, "Point the values at your AWS").
+image:
+  repository: ECR_LEDGER_API_URL
+  tag: v0.1.0                       # CI updates this (commit SHA)
+
+serviceAccount:
+  name: ledger-api                  # → IAM role via EKS Pod Identity (SQS SendMessage)
+
+replicaCount: 3
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 8
+
+env:
+  AWS_REGION: AWS_REGION_VALUE
+  Sqs__QueueUrl: SQS_QUEUE_URL
+
+database:
+  enabled: true
+  host: RDS_ENDPOINT
+  rdsSecretName: RDS_MASTER_SECRET_NAME
+
+ingress:
+  enabled: true
+  path: /api
+  certificateArn: ""                # add an ACM certificate ARN to serve HTTPS
+  wafAclArn: ""                     # add an AWS WAF web ACL ARN to filter traffic

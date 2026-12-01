@@ -1,0 +1,16 @@
+# .NET
+bin/
+obj/
+*.user
+# Terraform (see also terraform/.gitignore)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+tfplan
+backend.hcl
+# Local
+.env
+.DS_Store
+.external_modules/
