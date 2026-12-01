@@ -86,3 +86,11 @@ output "nat_public_ips" {
   description = "Cluster egress IPs."
   value       = module.network.nat_public_ips
 }
+
+output "office_hours_schedules" {
+  value = module.office_hours.schedule_names
+}
+
+output "office_hours_dlq_url" {
+  value = module.office_hours.dlq_url
+}

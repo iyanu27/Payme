@@ -149,7 +149,7 @@ Payme/
 │   └── prod/                    # same for prod (changed only by promotion PRs)
 ├── argocd/{dev,prod}/           # Argo CD project + applications per cluster
 ├── terraform/
-│   ├── modules/                 # network · eks · database · messaging · workload-identity
+│   ├── modules/                 # network · eks · database · messaging · workload-identity · office-hours
 │   ├── global/                  # shared services: ECR + GitHub OIDC CI role
 │   └── envs/{dev,prod}/         # one stack per environment/account
 ├── .github/workflows/           # ci.yml · promote.yml
@@ -212,28 +212,41 @@ dotnet test services/ledger-api-tests
 
 ## ☁️ Deploy it to AWS yourself
 
-Costs roughly **$250/month for dev** while running (EKS control plane ~$73, NAT ~$33, nodes, RDS, ALB);
-see `docs/aws-infrastructure.md`. Destroy it when you're not using it.
+Costs roughly **$240–260/month for dev** and **$600–650/month for prod** while running (EKS control plane ~$73 each,
+NAT gateways, nodes, RDS, ALB); see [docs/aws-infrastructure.md](docs/aws-infrastructure.md). Destroy it when you're not using it.
 
 **Tools:** AWS CLI v2, Terraform ≥ 1.9, kubectl, Helm, Docker with buildx.
 
-### 1. State bucket (once)
+### 1. State bucket and lock table (once)
 
 ```bash
-aws s3api create-bucket --bucket <unique-state-bucket> --region us-east-1
-aws s3api put-bucket-versioning --bucket <unique-state-bucket> --versioning-configuration Status=Enabled
-aws s3api put-public-access-block --bucket <unique-state-bucket> \
+BUCKET=payme-tfstate-<your-account-id>     # globally unique
+aws s3api create-bucket --bucket $BUCKET --region us-east-1
+aws s3api put-bucket-versioning --bucket $BUCKET --versioning-configuration Status=Enabled
+aws s3api put-bucket-encryption --bucket $BUCKET --server-side-encryption-configuration \
+  '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"aws:kms"},"BucketKeyEnabled":true}]}'
+aws s3api put-public-access-block --bucket $BUCKET \
   --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+aws dynamodb create-table --table-name payme-tf-locks --billing-mode PAY_PER_REQUEST --region us-east-1 \
+  --attribute-definitions AttributeName=LockID,AttributeType=S --key-schema AttributeName=LockID,KeyType=HASH
 ```
 
-Each stack's `backend.tf` already sets its own state key (`payme/global/…`, `payme/dev/…`, `payme/prod/…`); you pass the bucket at `terraform init` time.
+In each of `terraform/global`, `terraform/envs/dev` and `terraform/envs/prod`, create a git-ignored `backend.hcl`:
+
+```hcl
+bucket         = "payme-tfstate-<your-account-id>"
+region         = "us-east-1"
+dynamodb_table = "payme-tf-locks"   # state locking (Terraform 1.9; on ≥1.11 use use_lockfile = true instead)
+```
+
+Each stack's `backend.tf` already sets its own state key (`payme/global/…`, `payme/dev/…`, `payme/prod/…`).
 
 ### 2. Shared services: ECR + CI role
 
 ```bash
 cd terraform/global
 cp terraform.tfvars.example terraform.tfvars          # edit values
-terraform init -backend-config="bucket=<unique-state-bucket>" -backend-config="region=us-east-1"
+terraform init -backend-config=backend.hcl
 terraform apply
 terraform output                                      # ECR URLs, CI role ARN
 ```
@@ -243,7 +256,7 @@ terraform output                                      # ECR URLs, CI role ARN
 ```bash
 cd ../envs/dev
 cp terraform.tfvars.example terraform.tfvars          # your IP for the EKS API (cluster_endpoint_public_access_cidrs)
-terraform init -backend-config="bucket=<unique-state-bucket>" -backend-config="region=us-east-1"
+terraform init -backend-config=backend.hcl
 terraform apply                                       # ~20 min
 $(terraform output -raw kubeconfig_command)
 kubectl get nodes
@@ -326,6 +339,43 @@ For prod, repeat steps 3–5 and 7 with `envs/prod`, `deploy/prod` and `argocd/p
 Alert ideas: `payme_outbox_pending > 100` for 5 minutes (SQS publishing stuck); messages in the DLQ (CloudWatch `ApproximateNumberOfMessagesVisible` on the DLQ).
 
 ---
+
+## ⏰ Office hours: off at 17:00, on at 08:00
+
+Non-production doesn't need to run at night. **EventBridge Scheduler** (`terraform/modules/office-hours`)
+turns dev off after work and back on before work, Monday to Friday (Africa/Lagos time), so it's also off all weekend:
+
+| Time (Mon–Fri) | Action |
+|---|---|
+| 07:50 | Start the RDS instance |
+| 08:00 | Scale the EKS node group back to 2 nodes |
+| 17:00 | Scale the EKS node group to 0 |
+| 17:05 | Stop the RDS instance |
+
+- **Order matters.** The database starts before the apps and stops after them, so pods never come up without it.
+- **No Lambda.** The schedules call the EKS and RDS APIs directly; nothing to build, patch or monitor.
+- **Least privilege.** The scheduler role can resize one node group and start or stop one database, and nothing else.
+- **Failures are visible.** Each run retries 3 times, then lands in a dead-letter queue (`terraform output office_hours_dlq_url`).
+- **On for dev, off for prod** (`enable_office_hours`). Change the timezone with `office_hours_timezone`, or the times with the module's cron variables.
+
+**What it saves:** dev is off for 123 of 168 hours a week (73%), which stops about **$50/month** of EC2 and RDS cost.
+The EKS control plane, NAT gateway and ALB keep running (an EKS cluster can't be paused), so to cut those too, `terraform destroy` when you're away for longer.
+
+**Check it on the first evening** (17:10), then the next morning (08:10):
+
+```bash
+aws eks describe-nodegroup --cluster-name payme-dev \
+  --nodegroup-name $(aws eks list-nodegroups --cluster-name payme-dev --query 'nodegroups[0]' --output text) \
+  --query 'nodegroup.scalingConfig'                                   # evening: 0/0, morning: 2/2
+aws rds describe-db-instances --query 'DBInstances[].DBInstanceStatus' # evening: stopped, morning: available
+aws sqs get-queue-attributes --queue-url $(terraform -chdir=terraform/envs/dev output -raw office_hours_dlq_url) \
+  --attribute-names ApproximateNumberOfMessages                       # should be 0
+```
+
+If a message appears in the dead-letter queue, read it with `aws sqs receive-message` to see the API error.
+
+**Run `terraform apply` during working hours.** At night the node group sits at 0, below Terraform's minimum of 2.
+An apply then would try to restore the minimum and fail. In the daytime there's no difference to reconcile.
 
 ## 💰 Cost and teardown
 

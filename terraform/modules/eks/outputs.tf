@@ -42,3 +42,12 @@ output "secrets_kms_key_arn" {
   description = "KMS key used for Kubernetes Secrets envelope encryption."
   value       = module.eks.kms_key_arn
 }
+
+output "node_group_name" {
+  description = "Real name of the default managed node group (random suffix included)."
+  value       = split(":", module.eks.eks_managed_node_groups["default"].node_group_id)[1]
+}
+
+output "node_group_arn" {
+  value = module.eks.eks_managed_node_groups["default"].node_group_arn
+}

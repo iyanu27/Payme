@@ -37,3 +37,11 @@ output "security_group_id" {
   description = "RDS security group ID."
   value       = aws_security_group.rds.id
 }
+
+output "identifier" {
+  value = aws_db_instance.this.identifier
+}
+
+output "arn" {
+  value = aws_db_instance.this.arn
+}

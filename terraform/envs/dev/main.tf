@@ -96,3 +96,26 @@ module "workload_identity" {
 
   enable_cloudwatch_observability = var.enable_cloudwatch_observability
 }
+
+# ---------------------------------------------------------------------------
+# Office hours: nodes to zero and RDS stopped outside 08:00-17:00, Mon-Fri.
+# Saves most of the EC2 + RDS cost in non-production. Run terraform apply during
+# working hours: at night the node group is at 0, below Terraform's min_size.
+# ---------------------------------------------------------------------------
+module "office_hours" {
+  source = "../../modules/office-hours"
+
+  name_prefix = "payme-dev"
+  enabled     = var.enable_office_hours
+  timezone    = var.office_hours_timezone
+
+  cluster_name      = module.eks.cluster_name
+  node_group_name   = module.eks.node_group_name
+  node_group_arn    = module.eks.node_group_arn
+  node_min_size     = 2
+  node_max_size     = 3
+  node_desired_size = 2
+
+  db_instance_identifier = module.database.identifier
+  db_instance_arn        = module.database.arn
+}

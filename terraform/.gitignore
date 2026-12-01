@@ -1,0 +1,22 @@
+# Local Terraform working directories and module caches
+.terraform/
+.external_modules/
+
+# State must only ever live in the remote S3 backend
+*.tfstate
+*.tfstate.*
+
+# Real variable files may contain account IDs / IPs; only examples are committed
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+
+# Plans can contain sensitive values
+tfplan
+*.tfplan
+
+# Per-user backend settings (bucket / lock table names)
+backend.hcl
+
+crash.log
+crash.*.log

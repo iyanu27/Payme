@@ -61,3 +61,15 @@ variable "enable_cloudwatch_observability" {
   type        = bool
   default     = false
 }
+
+variable "enable_office_hours" {
+  description = "Scale nodes to zero and stop RDS outside working hours (see modules/office-hours)."
+  type        = bool
+  default     = false
+}
+
+variable "office_hours_timezone" {
+  description = "IANA timezone for the 08:00 start / 17:00 stop."
+  type        = string
+  default     = "Africa/Lagos"
+}
